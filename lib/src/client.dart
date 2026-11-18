@@ -61,6 +61,10 @@ class OneloClient {
   final OneloUserToken? userToken;
   bool _userTokenRefusedWarned = false;
 
+  /// #1077 — the App's language (`Onelo(language: …)`): the default language
+  /// of a waitlist sign-up. `null` sends the device language.
+  final String? language;
+
   OneloClient({
     required this.publishableKey,
     required this.apiUrl,
@@ -74,6 +78,7 @@ class OneloClient {
     void Function(dynamic)? maybeSelfHeal,
     http.Client? httpClient,
     this.userToken,
+    this.language,
   })  : _getInstanceId = getInstanceId,
         _getBundleId = getBundleId,
         _getAttestToken = getAttestToken,
@@ -282,7 +287,15 @@ class OneloClient {
     );
   }
 
-  Future<WaitlistResult> joinWaitlist(String slug, String email, {OneloWaitlistConsent? consent}) async {
+  /// [language] (#1038): the App's language for this sign-up; `null` sends the
+  /// language passed to `Onelo(language:)` (#1077), else the device language. The backend stores the join's Page Language (one of the
+  /// App Languages) for the waitlist emails.
+  Future<WaitlistResult> joinWaitlist(
+    String slug,
+    String email, {
+    OneloWaitlistConsent? consent,
+    String? language,
+  }) async {
     final wire = consent?.wireValue;
     final response = await _post('/api/sdk/waitlist/join', {
       'publishableKey': publishableKey,
@@ -290,6 +303,8 @@ class OneloClient {
       'email': email,
       // #818: the checkboxes the form showed.
       if (wire != null) 'consent': wire,
+      // #1038: the App's language, else the device language.
+      'language': language ?? this.language ?? OneloSignupMarketingConsent.deviceLanguage(),
     });
     // Backend returns {"ok": true, "position": N} on a fresh join and
     // {"ok": true, "alreadyJoined": true, "position": pos} on a duplicate.

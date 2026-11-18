@@ -76,6 +76,10 @@ class Onelo {
   bool _disposedFeatures = false;
   OneloEntitlement? _lastFeaturesEntitlement;
 
+  /// [language] (#1077): the App's language (`de`, `pt-PT`, …). `null`
+  /// (default) uses the device language. The backend chooses the Page Language
+  /// within the App Languages from it; the SDK's own texts and the hosted
+  /// pages it opens follow that language ([OneloAuth.pageLanguage]).
   Onelo({
     required String publishableKey,
     required String apiUrl,
@@ -86,6 +90,7 @@ class Onelo {
     FeatureStatus featureDefaultStatus = FeatureStatus.hidden,
     bool autoLifecycleRefresh = true,
     http.Client? httpClient,
+    String? language,
   }) {
     // Every request below carries credentials (access token, publishable key,
     // attestation token). Plaintext http would expose them to anyone on the same
@@ -97,6 +102,7 @@ class Onelo {
       apiUrl: apiUrl,
       callbackScheme: callbackScheme,
       suppressIdentifyWarning: suppressIdentifyWarning,
+      language: language,
     );
     auth = OneloAuth(
       config: config,
@@ -200,6 +206,8 @@ class Onelo {
       // The signed-in user's access token proves the user on every Features
       // call (#519); the shared stream already has it from auth.
       userToken: auth.userToken,
+      // #1077 — the App's language: the default of a waitlist sign-up.
+      language: auth.appLanguage,
     );
     monitor = OneloMonitor(
       publishableKey: publishableKey,
@@ -278,6 +286,8 @@ class Onelo {
       getAttestToken: attest.headerToken,
       getIntegrityToken: attest.integrityHeaderToken,
       httpClient: httpClient,
+      // #1077 — the App's language: the default `lang` of the store/upgrade.
+      language: auth.appLanguage,
     );
     consent = OneloConsent(
       apiUrl: apiUrl,
@@ -447,7 +457,7 @@ class Onelo {
   /// opens in the system browser, and only the app_links listener can see how
   /// it ended.
   /// 1:1 with Swift `Onelo.openUpgrade(forPlan:)` + Android `openUpgrade(plan:)`.
-  Future<void> openUpgrade(String plan, {String lang = 'en', BuildContext? context}) async {
+  Future<void> openUpgrade(String plan, {String? lang, BuildContext? context}) async {
     var session = auth.currentSession;
     if (session != null && DateTime.now().isAfter(session.expiresAt)) {
       session = await auth.refreshSession();

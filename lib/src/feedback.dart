@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'client.dart';
 import 'features.dart';
 import 'brand_tokens.dart';
+import 'texts.dart';
 
 /// Feedback-form skeleton (icon, title, three type cards, two fields, CTA),
 /// painted from the brand tokens (#681).
@@ -337,7 +338,8 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
             top: 8,
             right: 8,
             child: IconButton(
-              icon: Icon(Icons.close, color: OneloBrand.current.textColor),
+              icon: Icon(Icons.close,
+                  color: OneloBrand.current.textColor, semanticLabel: OneloText.close.text),
               onPressed: _dismiss,
             ),
           ),
@@ -349,7 +351,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
 
   Widget _errorView() => OneloBrandedErrorView(
         tokens: OneloBrand.current,
-        message: "Couldn't load feedback. Please try again.",
+        message: OneloText.couldNotLoadFeedback.text,
         onPressed: () {
           setState(() => _failed = false);
           _load();

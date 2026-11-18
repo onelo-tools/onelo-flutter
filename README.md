@@ -108,6 +108,10 @@ if (f.isComingSoon) showComingSoonBadge();
 
 Feature flags follow the signed-in Onelo user automatically: every Features call sends that user's access token, so the server knows who is asking. There is nothing to identify. `identify()` and its `userIdHash` argument still compile but are deprecated, and `userIdHash` is no longer sent.
 
+### Language
+
+The SDK's own texts ("Close", "Try again", "Signing you in…", the feature badges such as "Coming soon" and "Available in Pro", error messages) and the hosted pages it opens use the App User's Page Language. That is the language you pass with `Onelo(language: 'de')` when it is one of your App Languages, otherwise the device language when it is one, otherwise your App's default. Onelo chooses it and translates its own texts into English, Polish, German, French, Spanish, Italian, Portuguese and Dutch. Your own content (app name, plan names, your texts) is shown as written. `onelo.auth.pageLanguage` tells you the language chosen. Branch on an exception's `kind` or `code`, not on its message: messages an App User may see are translated.
+
 ## Device attestation
 
 The SDK proves requests come from a genuine, unmodified build of your app — **App Attest** on iOS, **Play Integrity** on Android. It is automatic: there is no Dart API to call, and it only runs when your Onelo app is configured to require it.

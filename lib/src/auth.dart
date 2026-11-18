@@ -16,6 +16,7 @@ import 'types.dart';
 import 'user_token.dart';
 import 'version.dart';
 import 'brand_tokens.dart';
+import 'texts.dart';
 
 class OneloAuth extends ChangeNotifier {
   final OneloConfig _config;
@@ -63,7 +64,8 @@ class OneloAuth extends ChangeNotifier {
   /// 403: invalid/spoofed attestation, revoked device, bundle mismatch). The auth
   /// view shows an error + "Try again" instead of hanging forever on the skeleton
   /// (parity with RN's OneloAuthGate retry). Cleared on a successful fetch / retry.
-  String? _initiateError;
+  /// #1077 — kept as a text key, rendered in the Page Language when read.
+  OneloText? _initiateError;
   String? _pkceVerifier;
 
   /// Verifier bound to the hosted flow (`/flow/init`, `/auth/initiate`), mirrored
@@ -298,7 +300,19 @@ class OneloAuth extends ChangeNotifier {
   /// #30 — non-null when the hosted sign-in URL couldn't be fetched (permanent
   /// 403 / network). The auth view renders an error + "Try again" (via
   /// [retryInitiate]) instead of an endless skeleton. Null on success.
-  String? get initiateError => _initiateError;
+  /// In the Page Language (#1077).
+  String? get initiateError => _initiateError?.text;
+
+  /// #1077 — the language the App passes (`Onelo(language: …)`), or `null`
+  /// for the device language. The default `lang` of every hosted-page call.
+  String? get appLanguage => _config.language;
+
+  /// #1077 — the Page Language the SDK's own texts are drawn in ("Close",
+  /// "Try again", the feature badges, error messages): the backend's
+  /// `page_language` from `/api/sdk/config`, chosen within the App Languages
+  /// (the language the App passes, else the device language, else the App's
+  /// default). "en" until the backend first answers; kept for the next launch.
+  String get pageLanguage => OneloPageLanguage.current;
 
   /// Social providers enabled for this app (e.g. `['google', 'apple']`), resolved
   /// from `/api/sdk/config`. Empty until [initialize] runs. Mirrors Swift
@@ -480,6 +494,9 @@ class OneloAuth extends ChangeNotifier {
       final cachedPaywall = await _storage.read(key: 'onelo_paywall_enabled');
       if (cachedPaywall == '1') _paywallEnabled = true;
       if (cachedPaywall == '0') _paywallEnabled = false;
+      // #1077 — the Page Language of the last launch, so the first screen is
+      // already in it before /api/sdk/config answers.
+      OneloPageLanguage.adopt(await _storage.read(key: OneloPageLanguage.storageKey));
     } catch (e) {
       // No platform channel (pure-Dart tests) → keep defaults; the view falls
       // back to the default branded background and a plain frame.
@@ -845,8 +862,8 @@ class OneloAuth extends ChangeNotifier {
   Future<OneloVerificationResend> resendVerificationEmail({String? redirectTo}) async {
     final session = _currentSession;
     if (session == null) {
-      throw const OneloVerificationException(
-          OneloVerificationErrorKind.notAuthenticated, 'User is not authenticated');
+      throw OneloVerificationException(
+          OneloVerificationErrorKind.notAuthenticated, OneloText.errorNotAuthenticated.text);
     }
     final response = await _httpClient.post(
       Uri.parse('${_config.apiUrl}/api/sdk/auth/verify-email/resend'),
@@ -1075,10 +1092,17 @@ class OneloAuth extends ChangeNotifier {
       'key': _config.publishableKey,
       'code_challenge': challenge,
       // #818: the sign-up Marketing Consent text in the device language.
-      'lang': OneloSignupMarketingConsent.deviceLanguage(),
+      // #1077: the App's language when it passes one; the backend answers the
+      // Page Language for it (`page_language`).
+      'lang': _config.language ?? OneloSignupMarketingConsent.deviceLanguage(),
     });
     try {
-      final response = await _httpClient.get(uri, headers: await _headers());
+      final headers = await _headers();
+      // #1077 — the device locales: the backend's next choice when the
+      // language above is not one of the App Languages.
+      final acceptLanguage = OneloPageLanguage.acceptLanguage(OneloPageLanguage.deviceLanguageTags());
+      if (acceptLanguage != null) headers['Accept-Language'] = acceptLanguage;
+      final response = await _httpClient.get(uri, headers: headers);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         _pkceVerifier = verifier;
         // Capture metadata if available
@@ -1133,6 +1157,16 @@ class OneloAuth extends ChangeNotifier {
         }
         _magicLinkEnabled = data['magic_link_enabled'] == true;
         _signupMarketingConsent = OneloSignupMarketingConsent.fromConfig(data);
+        // #1077 — the Page Language the backend chose; absent or null (older
+        // backend, App Languages unreadable) keeps the language we had.
+        final adopted = OneloPageLanguage.adopt(data['page_language']);
+        if (adopted != null) {
+          try {
+            await _storage.write(key: OneloPageLanguage.storageKey, value: adopted);
+          } catch (e) {
+            debugPrint('[OneloAuth] page language cache failed: $e');
+          }
+        }
       }
     } catch (e) {
       debugPrint('[OneloAuth] PKCE registration failed: $e');
@@ -1356,6 +1390,10 @@ class OneloAuth extends ChangeNotifier {
       queryParameters: {
         'key': _config.publishableKey,
         'callback_scheme': _config.callbackScheme,
+        // #1039: the device language; the backend picks the sign-in page's
+        // Page Language within the App Languages. #1077: the App's language
+        // when it passes one.
+        'lang': _config.language ?? OneloSignupMarketingConsent.deviceLanguage(),
         // Binds the flow token to this install, and pairs a magic link the
         // hosted page sends with a code (#540/#541).
         'code_challenge': await _beginFlowPkce(),
@@ -1388,7 +1426,7 @@ class OneloAuth extends ChangeNotifier {
           if (isAllowedIn) {
             _hostedUrl = null;
           } else {
-            _initiateError = "Couldn't confirm your access. Please try again.";
+            _initiateError = OneloText.couldNotConfirmAccess;
           }
           return response.statusCode;
         }
@@ -1407,7 +1445,7 @@ class OneloAuth extends ChangeNotifier {
         // 2xx with a shape we don't understand is a contract break, not an
         // absent endpoint — do not fall back to legacy on it.
         debugPrint('[OneloAuth] invalid /flow/init response: ${response.body}');
-        _initiateError = "Couldn't start sign-in. Please try again.";
+        _initiateError = OneloText.couldNotStartSignIn;
         return response.statusCode;
       }
 
@@ -1423,12 +1461,12 @@ class OneloAuth extends ChangeNotifier {
         attest?.maybeSelfHealFromError(jsonDecode(response.body));
       } catch (_) {}
       _initiateError = (response.statusCode >= 500 || response.statusCode == 429)
-          ? 'Sign-in is temporarily unavailable. Please try again.'
-          : "Couldn't start sign-in. Please try again.";
+          ? OneloText.signInTemporarilyUnavailable
+          : OneloText.couldNotStartSignIn;
       return response.statusCode;
     } catch (e) {
       debugPrint('[OneloAuth] /flow/init error: $e');
-      _initiateError = 'Connection problem. Check your network and try again.';
+      _initiateError = OneloText.connectionProblem;
       // 0 = never reached the server. NOT a fallback trigger: retrying the
       // legacy path over the same dead network would only fail again.
       return 0;
@@ -1468,11 +1506,11 @@ class OneloAuth extends ChangeNotifier {
         attest?.maybeSelfHealFromError(jsonDecode(response.body));
       } catch (_) {}
       _initiateError = (response.statusCode >= 500 || response.statusCode == 429)
-          ? 'Sign-in is temporarily unavailable. Please try again.'
-          : "Couldn't start sign-in. Please try again.";
+          ? OneloText.signInTemporarilyUnavailable
+          : OneloText.couldNotStartSignIn;
     } catch (e) {
       debugPrint('[OneloAuth] hosted sign-in fetch error: $e');
-      _initiateError = 'Connection problem. Check your network and try again.';
+      _initiateError = OneloText.connectionProblem;
     }
   }
 

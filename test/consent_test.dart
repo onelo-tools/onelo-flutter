@@ -150,6 +150,24 @@ void main() {
     });
   });
 
+  group('OneloConsent.requiredConsents — language (#1073)', () {
+    test('sends the device language so the backend links the Page Language', () async {
+      // The SDK's one device-language helper (the same one /api/sdk/config
+      // sends); it reads the real PlatformDispatcher, which a test cannot set.
+      final mock = MockHttpClient();
+      Uri? sent;
+      when(() => mock.get(any(), headers: any(named: 'headers'))).thenAnswer((inv) async {
+        sent = inv.positionalArguments.first as Uri;
+        return http.Response('{"required":[]}', 200);
+      });
+      final auth = await _signedInAuth(mock);
+      await _consent(auth, mock).requiredConsents();
+      expect(sent?.path, endsWith('/v1/sdk/consent/required'));
+      expect(sent?.queryParameters['lang'], OneloSignupMarketingConsent.deviceLanguage());
+      expect(sent?.queryParameters['lang'], isNotEmpty);
+    });
+  });
+
   group('OneloConsent.acceptConsent', () {
     test('POSTs document_version_id and succeeds on 2xx', () async {
       final mock = MockHttpClient();

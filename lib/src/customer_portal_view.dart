@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'customer_portal.dart';
 import 'webview_bridge.dart';
 import 'brand_tokens.dart';
+import 'texts.dart';
 
 /// Full-screen widget that renders the Onelo hosted Customer Portal IN AN IN-APP
 /// WEBVIEW and hands ONLY the Stripe CARD page (from a portal "Change plan") off to
@@ -119,7 +120,9 @@ class _OneloCustomerPortalViewState extends State<OneloCustomerPortalView> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _errorMessage = e.toString());
+      // #1077 — the App User sees a message in the Page Language; the raw
+      // error (status, body) is logged for the developer.
+      setState(() => _errorMessage = oneloAppUserMessage(e, context: 'OneloCustomerPortalView'));
     }
   }
 
@@ -243,8 +246,8 @@ class _OneloCustomerPortalViewState extends State<OneloCustomerPortalView> {
                 onCreateWindow: _onCreateWindow,
                 onReceivedError: (controller, request, error) {
                   if (mounted && request.isForMainFrame == true) {
-                    setState(() =>
-                        _errorMessage = 'Failed to load portal: ${error.description}');
+                    debugPrint('[OneloCustomerPortalView] load failed: ${error.description}');
+                    setState(() => _errorMessage = OneloText.connectionProblem.text);
                   }
                 },
               ),
@@ -256,7 +259,7 @@ class _OneloCustomerPortalViewState extends State<OneloCustomerPortalView> {
               OneloBrandedErrorView(
                 tokens: t,
                 message: _errorMessage!,
-                buttonLabel: 'Close',
+                buttonLabel: OneloText.close.text,
                 onPressed: _dismiss,
               ),
 
@@ -271,7 +274,7 @@ class _OneloCustomerPortalViewState extends State<OneloCustomerPortalView> {
                 top: 8,
                 right: 8,
                 child: IconButton(
-                  icon: Icon(Icons.close, color: t.textColor),
+                  icon: Icon(Icons.close, color: t.textColor, semanticLabel: OneloText.close.text),
                   onPressed: _dismiss,
                 ),
               ),

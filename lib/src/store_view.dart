@@ -6,6 +6,7 @@ import 'store.dart';
 import 'webview_bridge.dart';
 import 'hand_back.dart';
 import 'brand_tokens.dart';
+import 'texts.dart';
 
 /// What the store view does with a `<scheme>://callback` hand-back.
 enum StoreHandBackAction {
@@ -62,14 +63,15 @@ class OneloStoreView extends StatefulWidget {
   /// in-WebView callback, ✕, or error Close). The widget does NOT pop itself.
   final VoidCallback onDismiss;
 
-  /// Hosted store language passed to store-initiate (default 'en').
-  final String lang;
+  /// The App's language for the hosted store. `null` (default) sends the device
+  /// language (#1039); the backend picks the Page Language.
+  final String? lang;
 
   const OneloStoreView({
     super.key,
     required this.store,
     required this.onDismiss,
-    this.lang = 'en',
+    this.lang,
   });
 
   @override
@@ -114,7 +116,9 @@ class _OneloStoreViewState extends State<OneloStoreView> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _errorMessage = e.toString());
+      // #1077 — the App User sees a message in the Page Language; the raw
+      // error (status, body) is logged for the developer.
+      setState(() => _errorMessage = oneloAppUserMessage(e, context: 'OneloStoreView'));
     }
   }
 
@@ -260,8 +264,8 @@ class _OneloStoreViewState extends State<OneloStoreView> {
                 onCreateWindow: _onCreateWindow,
                 onReceivedError: (controller, request, error) {
                   if (mounted && request.isForMainFrame == true) {
-                    setState(() =>
-                        _errorMessage = 'Failed to load store: ${error.description}');
+                    debugPrint('[OneloStoreView] load failed: ${error.description}');
+                    setState(() => _errorMessage = OneloText.connectionProblem.text);
                   }
                 },
               ),
@@ -273,7 +277,7 @@ class _OneloStoreViewState extends State<OneloStoreView> {
               OneloBrandedErrorView(
                 tokens: t,
                 message: _errorMessage!,
-                buttonLabel: 'Close',
+                buttonLabel: OneloText.close.text,
                 onPressed: _dismiss,
               ),
 
@@ -281,7 +285,7 @@ class _OneloStoreViewState extends State<OneloStoreView> {
               top: 8,
               right: 8,
               child: IconButton(
-                icon: Icon(Icons.close, color: t.textColor),
+                icon: Icon(Icons.close, color: t.textColor, semanticLabel: OneloText.close.text),
                 onPressed: _dismiss,
               ),
             ),

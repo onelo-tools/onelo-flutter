@@ -5,6 +5,7 @@ import 'http_client.dart';
 import 'version.dart';
 import 'plan_change.dart';
 import 'brand_tokens.dart';
+import 'marketing_consent.dart';
 
 /// Onelo hosted Store (plans / checkout) flow.
 ///
@@ -69,6 +70,11 @@ class OneloStore {
 
   final http.Client _httpClient;
 
+  /// #1077 — the App's language (`Onelo(language: …)`): the default `lang` of
+  /// [initiateStoreFlow] and [initiateUpgradeFlow]. `null` sends the device
+  /// language.
+  final String? _language;
+
   /// Fires when the external-browser card checkout returns via the OS deep-link
   /// (see [completeExternalCheckout]). Broadcast so [OneloStoreView] can listen +
   /// dismiss. `true` = a purchase completed (code exchanged).
@@ -86,7 +92,9 @@ class OneloStore {
     Future<String?> Function()? getAttestToken,
     Future<String?> Function()? getIntegrityToken,
     http.Client? httpClient,
+    String? language,
   })  : _apiUrl = apiUrl,
+        _language = language,
         _publishableKey = publishableKey,
         _callbackScheme = callbackScheme,
         _getAccessToken = getAccessToken,
@@ -183,12 +191,14 @@ class OneloStore {
 
   /// Fetches `GET /api/sdk/paywall/store-initiate` and returns the `store_url`.
   ///
-  /// [lang] — hosted store language (default 'en'). The signed-in buyer's token
+  /// [lang] — the App's language for the hosted store. Omitted, the language
+  /// the App passed to `Onelo(language:)` (#1077), else the device language
+  /// (#1039); the backend picks the Page Language within the App Languages. The signed-in buyer's token
   /// (when available) is sent so a returning buyer skips re-auth; it is NOT
   /// required — the store also drives the pre-auth sign-up → buy path.
   ///
   /// Throws [OneloStoreInitiateException] on network or server errors.
-  Future<String> initiateStoreFlow({String lang = 'en'}) async {
+  Future<String> initiateStoreFlow({String? lang}) async {
     final uri = Uri.parse('$_apiUrl/api/sdk/paywall/store-initiate').replace(
       queryParameters: {
         'key': _publishableKey,
@@ -196,7 +206,7 @@ class OneloStore {
         // redirect is always lowercase. Send it lowercased so what we register
         // matches what comes back (same as the portal).
         'callback_scheme': _callbackScheme.toLowerCase(),
-        'lang': lang,
+        'lang': lang ?? _language ?? OneloSignupMarketingConsent.deviceLanguage(),
       },
     );
 
@@ -245,11 +255,12 @@ class OneloStore {
   /// caller ([Onelo.openUpgrade]) checks that first.
   ///
   /// [plan] — the plan SLUG to pin (from `feature.requiredPlan` / an upsell CTA).
-  /// [lang] — hosted-page language (default 'en').
+  /// [lang] — the App's language for the page. Omitted, the language the App
+  /// passed to `Onelo(language:)` (#1077), else the device language (#1039).
   ///
   /// Throws [OneloStoreInitiateException] on network or server errors. 1:1 with
   /// Swift `Onelo.openUpgrade(forPlan:)` + Android `openUpgrade` (same endpoint).
-  Future<String> initiateUpgradeFlow({required String plan, String lang = 'en'}) async {
+  Future<String> initiateUpgradeFlow({required String plan, String? lang}) async {
     final uri = Uri.parse('$_apiUrl/api/sdk/paywall/upgrade-initiate').replace(
       queryParameters: {
         'key': _publishableKey,
@@ -257,7 +268,7 @@ class OneloStore {
         // Lowercased for the same reason as the store: the backend lowercases the
         // scheme before storing, so the final redirect is lowercase.
         'callback_scheme': _callbackScheme.toLowerCase(),
-        'lang': lang,
+        'lang': lang ?? _language ?? OneloSignupMarketingConsent.deviceLanguage(),
       },
     );
 

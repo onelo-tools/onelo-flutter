@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'texts.dart';
+
 enum FeatureStatus {
   enabled,
   disabled,
@@ -148,21 +150,26 @@ class ResolvedFeature {
         : null;
   }
 
-  /// Promo/lock badge (parity with Swift/JS/RN/Electron): 'New'/'Beta'/'Coming Soon',
+  /// Promo/lock badge (parity with Swift/JS/RN/Electron): 'New'/'Beta'/'Coming soon',
   /// '🔒' for [FeatureStatus.greyed] (locked — the dashboard's "Visible with a padlock"
   /// fallback; NEVER hide it), and 'Available in <plan>' for [FeatureStatus.upsell].
   /// Null for the rest. Render it next to the feature so a gated user sees the padlock /
   /// hint the backend sent. Previously greyed + upsell returned null, silently dropping
   /// the padlock + upgrade prompt.
+  ///
+  /// #1077 — in the App User's Page Language (English until the backend first
+  /// answers); the plan name is the developer's and is shown as written.
   String? get badgeLabel {
     switch (status) {
-      case FeatureStatus.newFeature: return 'New';
-      case FeatureStatus.beta: return 'Beta';
-      case FeatureStatus.comingSoon: return 'Coming Soon';
+      case FeatureStatus.newFeature: return OneloText.badgeNew.text;
+      case FeatureStatus.beta: return OneloText.badgeBeta.text;
+      case FeatureStatus.comingSoon: return OneloText.badgeComingSoon.text;
       case FeatureStatus.greyed: return '🔒';
       case FeatureStatus.upsell:
         final p = planLabel;
-        return (p != null && p.isNotEmpty) ? 'Available in $p' : 'Upgrade';
+        return (p != null && p.isNotEmpty)
+            ? OneloText.badgeAvailableIn.fill({'plan': p})
+            : OneloText.badgeUpgrade.text;
       default: return null;
     }
   }
@@ -248,11 +255,19 @@ class OneloConfig {
   /// true if your app is intentionally anonymous. Defaults to false.
   final bool suppressIdentifyWarning;
 
+  /// #1077 — the App's language (a BCP 47 tag such as `de` or `pt-PT`). `null`
+  /// (default) uses the device language. Sent to `/api/sdk/config` and as the
+  /// default `lang` of the sign-in, store, upgrade, consent and waitlist calls;
+  /// the backend chooses the Page Language within the App Languages, and the
+  /// SDK's own texts follow it ([OneloAuth.pageLanguage]).
+  final String? language;
+
   const OneloConfig({
     required this.publishableKey,
     required this.apiUrl,
     required this.callbackScheme,
     this.suppressIdentifyWarning = false,
+    this.language,
   });
 }
 
@@ -411,9 +426,12 @@ class OneloVerificationException implements Exception {
         : (detail is Map && detail['error'] is String)
             ? detail['error'] as String
             : (detail is String ? detail : null);
+    // #1077 — messages an App User may be shown are in the Page Language; the
+    // ones that address the developer (verification off, redirect, HTTP status)
+    // stay English. Branch on [kind], never on [message].
     if (status == 429 || code == 'verification_rate_limited') {
-      return const OneloVerificationException(
-          OneloVerificationErrorKind.rateLimited, 'At most 3 verification emails an hour — try again later');
+      return OneloVerificationException(
+          OneloVerificationErrorKind.rateLimited, OneloText.errorVerificationRateLimited.text);
     }
     if (status == 409 || code == 'email_verification_off') {
       return const OneloVerificationException(OneloVerificationErrorKind.verificationOff,
@@ -424,11 +442,12 @@ class OneloVerificationException implements Exception {
           "redirectTo must be one of this app's allowed web origins or <your-scheme>://…");
     }
     if (status == 400 && code == 'invalid_token') {
-      return const OneloVerificationException(OneloVerificationErrorKind.invalidToken,
-          'This verification link is invalid, already used, replaced by a newer one, or expired');
+      return OneloVerificationException(
+          OneloVerificationErrorKind.invalidToken, OneloText.errorInvalidVerificationToken.text);
     }
     if (status == 401) {
-      return const OneloVerificationException(OneloVerificationErrorKind.notAuthenticated, 'User is not authenticated');
+      return OneloVerificationException(
+          OneloVerificationErrorKind.notAuthenticated, OneloText.errorNotAuthenticated.text);
     }
     return OneloVerificationException(
         OneloVerificationErrorKind.serverError, 'Email verification request failed: HTTP $status');

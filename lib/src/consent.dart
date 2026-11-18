@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'http_client.dart';
 import 'auth.dart';
+import 'marketing_consent.dart';
 
 /// Legal-consent enforcement level. `block` gates the app until accepted;
 /// `notify` is informational. Unknown future values decode to [unknown]
@@ -260,8 +261,13 @@ class OneloConsent extends ChangeNotifier {
     final session = _auth.currentSession;
     if (session == null) return [];
     try {
+      // #1073: the device language; the backend picks the Page Language
+      // (within the App Languages) and links each document in it. #1077: the
+      // App's language when it passes one.
       final response = await _httpClient.get(
-        Uri.parse('$_apiUrl/v1/sdk/consent/required'),
+        Uri.parse('$_apiUrl/v1/sdk/consent/required').replace(
+          queryParameters: {'lang': _auth.appLanguage ?? OneloSignupMarketingConsent.deviceLanguage()},
+        ),
         headers: await _authHeaders(session.accessToken),
       );
       if (response.statusCode != 200) return [];

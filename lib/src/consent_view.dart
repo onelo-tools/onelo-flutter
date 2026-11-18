@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'consent.dart';
 import 'brand_tokens.dart';
+import 'texts.dart';
 
 /// Dark legal-document loading skeleton, loaded into the WebView immediately so
 /// the gate shows a shimmer instead of a BARE BLACK screen while the hosted
@@ -242,7 +243,7 @@ class _OneloConsentViewState extends State<OneloConsentView> {
 
   Widget _errorView() => OneloBrandedErrorView(
         tokens: OneloBrand.current,
-        message: "Couldn't load. Please check your connection and try again.",
+        message: OneloText.couldNotLoad.text,
         onPressed: _retry,
       );
 }

@@ -5,7 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.54.0] — 2026-10-23
+## [1.58.0] — 2026-11-18
+
+### Added
+
+- The SDK's own texts follow the App User's Page Language: the sign-in gate's "Signing you in…" cover and its retry screen (`auth.initiateError`), the "Try again" and "Close" buttons and the ✕ screen-reader label of the store, customer-portal, feedback and consent windows, their load-error messages, the feature badges (`badgeLabel`: "New", "Beta", "Coming soon", "Available in <plan>", "Change plan" — the hosted pages' words; before, "Coming Soon" and "Upgrade") and the `OneloVerificationException` messages an App User may be shown (not signed in, at most 3 e-mails an hour, invalid link). Onelo translates them into en, pl, de, fr, es, it, pt (European) and nl; plan names and your own texts stay as written (#1077).
+- `Onelo(language: …)` / `OneloConfig(language: …)`: the App's language. `null` (default) uses the device language. It is asked for with `/api/sdk/config` (with the device locales as `Accept-Language`) and is the default `lang` of the sign-in, store, upgrade, consent and waitlist calls. The backend answers `page_language`, chosen within the App Languages; the SDK adopts it and keeps it for the next launch's first screen (#1077).
+- `onelo.auth.pageLanguage`: the Page Language the SDK's texts are drawn in (`en` until the backend first answers) (#1077).
+
+### Changed
+
+- `OneloStoreView` and `OneloCustomerPortalView` no longer show the raw exception (`OneloStoreInitiateException(…): store-initiate returned …`) to the App User: they show what it means for them (connection problem, store not set up, purchases not possible in this app, something went wrong) and log the raw error with `debugPrint` (#1077).
+- `OneloBrandedErrorView.buttonLabel` is now `String?`; `null` (default) shows "Try again" in the Page Language (#1077).
+- Messages that address the developer (email verification off, redirect not allowed, HTTP diagnostics) stay English. Branch on `kind` / `code`, never on a message (#1077).
+
+## [1.57.0-staging] — 2026-11-18
+
+### Added
+
+- `waitlist.join(slug, email:, consent:, language:)` sends the device language, or the `language` the App passes (sent unchanged). The backend stores the Page Language of the sign-up (one of the App Languages) on the waitlist entry for the waitlist emails (#1038).
+
+## [1.56.0-staging] — 2026-11-18
+
+### Changed
+
+- `store.initiateStoreFlow()`, `store.initiateUpgradeFlow()`, `onelo.openUpgrade()` and `OneloStoreView` send the device language when the App passes none, instead of `en`; `lang` is now optional. The sign-in flow sends the device language too. A language the App passes is sent unchanged (#1039). The backend picks the Page Language within the App Languages; the SDK only sends the language.
+
+## [1.55.0-staging] — 2026-11-18
+
+### Changed
+
+- `requiredConsents()` sends the device language. Each item's `url` and `consentUrl` open the document in the App User's language when the App offers it and a version in that language exists, else in the document's main language (#1073). The backend chooses; the SDK only sends the language.
+
+## [1.54.0-staging] — 2026-10-23
 
 ### Added
 

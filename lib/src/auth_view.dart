@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'auth.dart';
 import 'hand_back.dart';
 import 'brand_tokens.dart';
+import 'texts.dart';
 
 /// Parse a hosted-flow callback deep link `<scheme>://callback?code=...`.
 ///
@@ -323,8 +324,7 @@ class _OneloAuthViewState extends State<OneloAuthView> {
         // accidentally reload a consumed page. Surface the fetch failure here,
         // where the view can offer a retry instead of leaving the dead page or
         // an endless skeleton on screen.
-        _refreshError = widget.auth.initiateError ??
-            "Couldn't refresh sign-in. Please try again.";
+        _refreshError = widget.auth.initiateError ?? OneloText.couldNotRefreshSignIn.text;
       }
       if (mounted) setState(() {});
     } finally {
@@ -575,7 +575,7 @@ class _OneloAuthViewState extends State<OneloAuthView> {
             ),
             const SizedBox(height: 14),
             Text(
-              'Signing you in…',
+              OneloText.signingYouIn.text,
               style: TextStyle(color: fg, fontSize: 15),
             ),
           ],
@@ -649,7 +649,8 @@ class _OneloAuthViewState extends State<OneloAuthView> {
                 top: 8,
                 right: 8,
                 child: IconButton(
-                  icon: Icon(Icons.close, color: OneloBrand.current.textColor),
+                  icon: Icon(Icons.close,
+                      color: OneloBrand.current.textColor, semanticLabel: OneloText.close.text),
                   onPressed: _closeStore,
                 ),
               ),

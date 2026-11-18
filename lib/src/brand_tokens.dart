@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'texts.dart';
+
 enum OneloStatusTone { success, danger, warning }
 
 /// The app's resolved brand tokens (#681) — the ONE model this SDK's native
@@ -339,7 +341,10 @@ class OneloBrand {
 class OneloBrandedErrorView extends StatelessWidget {
   final OneloBrandTokens tokens;
   final String message;
-  final String buttonLabel;
+
+  /// The button's text. `null` (default) is "Try again" in the App User's Page
+  /// Language (#1077).
+  final String? buttonLabel;
   final VoidCallback onPressed;
 
   const OneloBrandedErrorView({
@@ -347,7 +352,7 @@ class OneloBrandedErrorView extends StatelessWidget {
     required this.tokens,
     required this.message,
     required this.onPressed,
-    this.buttonLabel = 'Try again',
+    this.buttonLabel,
   });
 
   @override
@@ -374,7 +379,7 @@ class OneloBrandedErrorView extends StatelessWidget {
               ElevatedButton(
                 style: tokens.buttonStyle,
                 onPressed: onPressed,
-                child: Text(buttonLabel),
+                child: Text(buttonLabel ?? OneloText.tryAgain.text),
               ),
             ],
           ),
