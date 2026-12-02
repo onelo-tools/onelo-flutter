@@ -259,6 +259,11 @@ class _OneloAuthViewState extends State<OneloAuthView> {
       // hostedUrl and/or the provider list may have just become available
       // (init finished) → repaint the skeleton with pills + load the page.
       _showHosted();
+    } else if (!widget.auth.isAllowedIn) {
+      // Signed in without access: a social sign-in re-resolved the flow and the
+      // store / "No active plan" page just arrived (#673). Loads only a URL
+      // different from the one on screen, so it is a no-op otherwise.
+      _showHosted();
     }
     _wasSignedIn = signedIn;
     if (mounted) setState(() {});
@@ -436,8 +441,20 @@ class _OneloAuthViewState extends State<OneloAuthView> {
             // it turned every "Sign up with Google" into a sign-in and made
             // social sign-up impossible (2026-08-19).
             final intent = Uri.tryParse(req.url)?.queryParameters['intent'];
+            final urlBefore = widget.auth.hostedUrl;
             // ignore: discarded_futures
-            widget.auth.signInWithOAuth(provider, intent: intent).then((_) {}).catchError((Object e) {
+            widget.auth.signInWithOAuth(provider, intent: intent).then((_) {
+              // Signed in without access, yet no new hosted URL: the re-resolve
+              // to the store / "No active plan" page failed (#673). Offer a
+              // retry rather than leaving the spent sign-in form on screen.
+              if (mounted &&
+                  widget.auth.currentSession != null &&
+                  !widget.auth.isAllowedIn &&
+                  widget.auth.hostedUrl == urlBefore) {
+                _refreshError = widget.auth.initiateError ?? OneloText.couldNotRefreshSignIn.text;
+                setState(() {});
+              }
+            }).catchError((Object e) {
               debugPrint('[OneloAuthView] OAuth failed: $e');
             });
             return NavigationDecision.prevent;

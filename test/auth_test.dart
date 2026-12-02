@@ -1195,4 +1195,131 @@ void main() {
       expect(auth.isCompletingSignIn, isFalse);
     });
   });
+
+  // #673 — a social sign-in that lands a user WITHOUT a plan. The provider ran
+  // in a system browser, so the hosted page in the WebView is still the idle
+  // sign-in form and never learned the user signed in. Nothing re-resolved the
+  // flow, so when "Signing you in…" lifted the user was back on that form
+  // instead of the store / "No active plan" page (Swift re-resolves after its
+  // exchange). `signInWithOAuth` now asks /flow/init again with the new session.
+  group('OneloAuth.signInWithOAuth() — a user without a plan is re-routed (#673)', () {
+    const signInUrl = 'https://x/auth/hosted?token=signin';
+    const storeUrl = 'https://x/store/hosted?token=store';
+
+    /// [signedInFlowInit] answers /flow/init calls carrying a Bearer (i.e. after
+    /// the exchange); calls without one (initialize) get the sign-in page.
+    /// Every Bearer header seen on /flow/init is recorded in [bearers].
+    MockHttpClient mockFor({
+      required bool allowedIn,
+      required Future<http.Response> Function() signedInFlowInit,
+      required List<String> bearers,
+    }) {
+      final mock = MockHttpClient();
+      when(() => mock.get(any(that: predicate<Uri>((u) => u.path.contains('/flow/init'))),
+          headers: any(named: 'headers'))).thenAnswer((inv) {
+        final headers = inv.namedArguments[#headers] as Map<String, String>?;
+        final bearer = headers?['Authorization'];
+        if (bearer == null) {
+          return Future.value(http.Response(
+              '{"action":"present","surface":"sign_in","url":"$signInUrl"}', 200));
+        }
+        bearers.add(bearer);
+        return signedInFlowInit();
+      });
+      // /api/sdk/config (PKCE registration, paywall on) and the provider init.
+      when(() => mock.get(any(that: predicate<Uri>((u) => !u.path.contains('/flow/init'))),
+          headers: any(named: 'headers'))).thenAnswer((_) async => http.Response(
+          '{"paywall_enabled":true,"url":"https://accounts.google.com/o/oauth2/auth"}', 200));
+      when(() => mock.post(any(), headers: any(named: 'headers'), body: any(named: 'body')))
+          .thenAnswer((_) async =>
+              http.Response(jsonEncode(_sessionResponse(allowedIn: allowedIn)), 200));
+      return mock;
+    }
+
+    Future<OneloAuth> signedOutAuth(MockHttpClient mock) async {
+      final auth = OneloAuth(config: _config(), storage: FakeSecureStorage(), httpClient: mock);
+      await auth.initialize();
+      auth.webAuthenticate = ({required url, required callbackUrlScheme}) async =>
+          'myapp://callback?code=oac_1';
+      return auth;
+    }
+
+    test('asks /flow/init with the new session and takes the store URL it returns', () async {
+      final bearers = <String>[];
+      final auth = await signedOutAuth(mockFor(
+        allowedIn: false,
+        signedInFlowInit: () async =>
+            http.Response('{"action":"present","surface":"store","url":"$storeUrl"}', 200),
+        bearers: bearers,
+      ));
+      expect(auth.hostedUrl, signInUrl);
+
+      await auth.signInWithOAuth('google');
+
+      // The bug: no such call was made and hostedUrl stayed the spent sign-in page.
+      expect(bearers, ['Bearer tok_access']);
+      expect(auth.hostedUrl, storeUrl);
+      expect(auth.isAllowedIn, isFalse);
+      expect(auth.isCompletingSignIn, isFalse);
+    });
+
+    test('keeps "Signing you in…" up until the re-resolve finishes', () async {
+      final flowInit = Completer<http.Response>();
+      final bearers = <String>[];
+      final auth = await signedOutAuth(mockFor(
+        allowedIn: false,
+        signedInFlowInit: () => flowInit.future,
+        bearers: bearers,
+      ));
+
+      final signIn = auth.signInWithOAuth('google');
+      await pumpEventQueue();
+
+      // Session saved, but the cover must not lift onto the idle form yet.
+      expect(bearers, hasLength(1));
+      expect(auth.currentSession, isNotNull);
+      expect(auth.isCompletingSignIn, isTrue);
+
+      flowInit.complete(
+          http.Response('{"action":"present","surface":"no_plan","url":"$storeUrl"}', 200));
+      await signIn;
+      expect(auth.isCompletingSignIn, isFalse);
+      expect(auth.hostedUrl, storeUrl);
+    });
+
+    test('a user who is allowed in goes straight to the app — no extra /flow/init', () async {
+      final bearers = <String>[];
+      final auth = await signedOutAuth(mockFor(
+        allowedIn: true,
+        signedInFlowInit: () async =>
+            http.Response('{"action":"present","surface":"store","url":"$storeUrl"}', 200),
+        bearers: bearers,
+      ));
+
+      await auth.signInWithOAuth('google');
+
+      expect(bearers, isEmpty);
+      expect(auth.isAllowedIn, isTrue);
+      expect(auth.isCompletingSignIn, isFalse);
+    });
+
+    test('a failed re-resolve keeps the session and leaves hostedUrl unchanged', () async {
+      final bearers = <String>[];
+      final auth = await signedOutAuth(mockFor(
+        allowedIn: false,
+        signedInFlowInit: () async => http.Response('{"detail":"boom"}', 500),
+        bearers: bearers,
+      ));
+
+      // Sign-in itself succeeded; the failed re-resolve must not read as a
+      // failed sign-in. The unchanged URL is the view's cue to offer a retry.
+      final session = await auth.signInWithOAuth('google');
+
+      expect(session, isNotNull);
+      expect(bearers, hasLength(1));
+      expect(auth.currentSession, isNotNull);
+      expect(auth.hostedUrl, signInUrl);
+      expect(auth.isCompletingSignIn, isFalse);
+    });
+  });
 }

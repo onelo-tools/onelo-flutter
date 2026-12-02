@@ -24,6 +24,9 @@ class OneloFeatures extends ChangeNotifier with WidgetsBindingObserver {
   final OneloEventStream? _eventStream;
 
   Map<String, ResolvedFeature> _cache = {};
+  // Plan Limits (#1387): replaced by every snapshot that carries a `limits`
+  // object, cleared together with [_cache].
+  Map<String, int> _limits = {};
   final Set<String> _discovered = {};
   int _configVersion = 0;
   Timer? _pollTimer;
@@ -121,6 +124,7 @@ class OneloFeatures extends ChangeNotifier with WidgetsBindingObserver {
       _cache = features.map(
         (k, val) => MapEntry(k, ResolvedFeature.fromWire(val as Map<String, dynamic>)),
       );
+      _applyLimits(data['limits']);
       // ignore: discarded_futures
       _writeDiskCache(uid);
       _confirm(_loadEpoch);
@@ -181,8 +185,17 @@ class OneloFeatures extends ChangeNotifier with WidgetsBindingObserver {
   /// The resolved status for [name] (or [FeatureStatus.hidden] if unknown).
   FeatureStatus getStatus(String name) => feature(name).status;
 
+  /// The Plan Limit [name] of the user's plan (e.g. `projects` → 50), or
+  /// `null` when the plan has no such limit or no snapshot carried limits yet.
+  int? getLimit(String name) => _limits[name];
+
+  /// All Plan Limits of the user's plan. An unmodifiable copy — changing it
+  /// throws and never changes the SDK's state.
+  Map<String, int> get limits => Map.unmodifiable(_limits);
+
   void invalidateCache() {
     _cache = {};
+    _limits = {};
     _configVersion = 0;
   }
 
@@ -247,6 +260,7 @@ class OneloFeatures extends ChangeNotifier with WidgetsBindingObserver {
       // #738: a new identity starts from ITS persisted snapshot or empty —
       // never the previous identity's — and nothing is confirmed for it yet.
       _cache = {};
+      _limits = {};
       _configVersion = 0;
       _safeNotify();
     }
@@ -311,6 +325,7 @@ class OneloFeatures extends ChangeNotifier with WidgetsBindingObserver {
       );
       if (epoch != _loadEpoch) return; // a newer load superseded this result
       _cache = result.features;
+      if (result.hasLimits) _limits = Map.of(result.limits);
       _configVersion = 0; // /resolve carries no version; the next poll is a full one
       _maybeWarnAnonymous(result);
       _confirm(epoch);
@@ -330,6 +345,13 @@ class OneloFeatures extends ChangeNotifier with WidgetsBindingObserver {
     final c = _readyCompleter;
     _readyCompleter = null;
     if (c != null && !c.isCompleted) c.complete();
+  }
+
+  /// A `limits` object replaces the whole map (`{}` clears it); an absent or
+  /// non-object value keeps the last one.
+  void _applyLimits(Object? raw) {
+    final limits = FeatureResolveResult.decodeLimits(raw);
+    if (limits != null) _limits = limits;
   }
 
   void _safeNotify() {
@@ -378,6 +400,7 @@ class OneloFeatures extends ChangeNotifier with WidgetsBindingObserver {
           _cache = features.map(
             (key, value) => MapEntry(key, ResolvedFeature.fromWire(value as Map<String, dynamic>)),
           );
+          _applyLimits(data['limits']);
           _confirm(epoch);
           await _writeDiskCache(userId); // this poll's identity, not live _userId
           _safeNotify();
@@ -419,6 +442,8 @@ class OneloFeatures extends ChangeNotifier with WidgetsBindingObserver {
         _cache = features.map(
           (k, v) => MapEntry(k, ResolvedFeature.fromWire(v as Map<String, dynamic>)),
         );
+        // An entry written before #1387 has no `limits`: start empty.
+        _limits = FeatureResolveResult.decodeLimits(data['limits']) ?? {};
         _safeNotify();
       }
     } catch (_) {
@@ -431,7 +456,7 @@ class OneloFeatures extends ChangeNotifier with WidgetsBindingObserver {
       final features = _cache.map((k, v) => MapEntry(k, v.toWire()));
       await _storage.write(
         key: _cacheKey(userId),
-        value: jsonEncode({'config_version': _configVersion, 'features': features}),
+        value: jsonEncode({'config_version': _configVersion, 'features': features, 'limits': _limits}),
       );
     } catch (_) {}
   }

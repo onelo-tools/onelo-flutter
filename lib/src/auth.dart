@@ -821,9 +821,24 @@ class OneloAuth extends ChangeNotifier {
       // The verifier bound on /oauth/init above, NOT the flow verifier: an
       // `oac_` code carries this call's challenge (#541 review F1).
       await _exchangeCodeWith(code, verifier: verifier, usesFlowVerifier: false);
+      // Signed in but not allowed in (paywall on, no plan): the hosted page is
+      // still the idle sign-in form, since the provider ran outside it (#673).
+      // Re-resolve with the new session so the view loads the store or the
+      // "No active plan" page — under the cover, never the form. Mirrors Swift
+      // `handleCode` dropping `hostedUrl` after its exchange. A failure here is
+      // not a failed sign-in (the session is saved): the URL stays unchanged
+      // and the view offers a retry.
+      if (_currentSession != null && !isAllowedIn) {
+        try {
+          await refreshHostedUrl();
+        } catch (e) {
+          debugPrint('[OneloAuth] re-resolve after social sign-in failed: $e');
+        }
+      }
     } finally {
       // Success: the session is already published, so the view has swapped to
-      // the app. Failure: the form comes back — never a stuck cover.
+      // the app (or loaded the re-resolved page). Failure: the form comes back —
+      // never a stuck cover.
       _isCompletingSignIn = false;
       notifyListeners();
     }

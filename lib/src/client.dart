@@ -203,10 +203,13 @@ class OneloClient {
     final features = featuresMap.map(
       (key, value) => MapEntry(key, ResolvedFeature.fromWire(value as Map<String, dynamic>)),
     );
+    final limits = FeatureResolveResult.decodeLimits(data['limits']);
     return FeatureResolveResult(
       features: features,
       anonymous: (data['anonymous'] as bool?) ?? false,
       targetingMisses: (data['targeting_misses'] as int?) ?? 0,
+      limits: limits ?? const {},
+      hasLimits: limits != null,
     );
   }
 

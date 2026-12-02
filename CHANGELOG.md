@@ -5,7 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.58.0] — 2026-11-18
+## [1.59.0] — 2026-11-29
+
+### Added
+
+- Plan Limits: `onelo.features.getLimit('projects')` returns the named whole number the user's plan sets (`int?`, `null` when the plan has none), and `onelo.features.limits` returns all of them as an unmodifiable `Map<String, int>`. They arrive with every feature snapshot (`/resolve`, the realtime `connected` and `features_updated` frames, the full `/poll`) under the same identity checks as the features, and listeners are notified with the snapshot. A snapshot with a `limits` object replaces the map, `{}` clears it, and one without `limits` keeps the last map. Signing out, switching user and `invalidateCache()` clear them; they are kept in the same on-device entry as the features. `FeatureResolveResult.limits` carries them from `resolveFeatures()` (#1387).
+
+## [1.58.1-staging] — 2026-11-28
+
+### Fixed
+
+- A social sign-in (Google, GitHub, Apple) that lands a user without a plan in an app with a paywall no longer drops them back on the idle sign-in form. `signInWithOAuth` asks `/api/sdk/flow/init` again with the new session while "Signing you in…" stays up, and `OneloAuthView` loads the store or the "No active plan" page it returns, as the Swift SDK does. If that call fails, the view shows its error screen with "Try again" (#673).
+
+## [1.58.0-staging] — 2026-11-18
 
 ### Added
 

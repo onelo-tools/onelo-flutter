@@ -278,11 +278,33 @@ class FeatureResolveResult {
   final bool anonymous;
   final int targetingMisses;
 
+  /// Plan Limits of the user's plan: named whole numbers such as
+  /// `{'projects': 50}` (#1387). Empty when the response carries none.
+  final Map<String, int> limits;
+
+  /// Whether the response carried a `limits` object at all. A response without
+  /// one (older backend) keeps the last known limits; `{}` clears them.
+  final bool hasLimits;
+
   const FeatureResolveResult({
     required this.features,
     required this.anonymous,
     required this.targetingMisses,
+    this.limits = const {},
+    this.hasLimits = false,
   });
+
+  /// Decodes a snapshot's `limits` value. Returns `null` when it is not an
+  /// object (absent, null, list, number), so the caller keeps its last map;
+  /// otherwise the whole-number entries only (bool, fractions, strings and
+  /// null are skipped). Never throws.
+  static Map<String, int>? decodeLimits(Object? raw) {
+    if (raw is! Map) return null;
+    return {
+      for (final e in raw.entries)
+        if (e.key is String && e.value is int) e.key as String: e.value as int,
+    };
+  }
 }
 
 /// Canonical reason codes for subscription cancellation.
